@@ -148,6 +148,17 @@ func statsHandler(ctx *fasthttp.RequestCtx) {
 	fmt.Fprintf(ctx, "%s", jsonResponse)
 }
 
+func requestHandler(ctx *fasthttp.RequestCtx) {
+	switch string(ctx.Path()) {
+	case "/stats":
+		statsHandler(ctx)
+	case "/holidays.ics":
+		holidayCalendarHandler(ctx, time.Now())
+	default:
+		holidayHandler(ctx)
+	}
+}
+
 func main() {
 	var host string
 	var port int
@@ -189,17 +200,7 @@ func main() {
 
 	output.Printf("listen on http://%s:%d", host, port)
 
-	m := func(ctx *fasthttp.RequestCtx) {
-		switch string(ctx.Path()) {
-		case "/stats":
-			statsHandler(ctx)
-			break
-		default:
-			holidayHandler(ctx)
-		}
-	}
-
-	err = fasthttp.ListenAndServe(fmt.Sprintf("%s:%d", host, port), ShortColored(m))
+	err = fasthttp.ListenAndServe(fmt.Sprintf("%s:%d", host, port), ShortColored(requestHandler))
 	if err != nil {
 		output.Fatalf("%v", err)
 	}
