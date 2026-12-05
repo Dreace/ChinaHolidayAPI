@@ -1,14 +1,12 @@
 package main
 
 import (
-	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
-
-	"github.com/valyala/fasthttp"
 )
 
 func TestHolidayCalendarRangeAndEvents(t *testing.T) {
@@ -76,40 +74,8 @@ func TestCalendarTextEscapingAndFolding(t *testing.T) {
 	}
 }
 
-func TestHolidayCalendarRoute(t *testing.T) {
-	original := holidays
-	t.Cleanup(func() { holidays = original })
-	date := time.Now().In(calendarZone).Format(time.DateOnly)
-	holidays = map[string]Holiday{date: {Type: "假日", Note: "测试假期"}}
-
-	var ctx fasthttp.RequestCtx
-	ctx.Request.SetRequestURI("/holidays.ics")
-	ctx.Request.Header.SetMethod(fasthttp.MethodGet)
-	requestHandler(&ctx)
-	if ctx.Response.StatusCode() != fasthttp.StatusOK ||
-		string(ctx.Response.Header.ContentType()) != "text/calendar; charset=utf-8" ||
-		!strings.HasPrefix(string(ctx.Response.Body()), "BEGIN:VCALENDAR\r\n") {
-		t.Fatalf("unexpected calendar response: %s", &ctx.Response)
-	}
-
-	var post fasthttp.RequestCtx
-	post.Request.SetRequestURI("/holidays.ics")
-	post.Request.Header.SetMethod(fasthttp.MethodPost)
-	requestHandler(&post)
-	if post.Response.StatusCode() != fasthttp.StatusMethodNotAllowed {
-		t.Errorf("POST response: %d", post.Response.StatusCode())
-	}
-
-	var absent fasthttp.RequestCtx
-	absent.Request.Header.SetMethod(fasthttp.MethodGet)
-	holidayCalendarHandler(&absent, time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC))
-	if absent.Response.StatusCode() != fasthttp.StatusNotFound {
-		t.Errorf("no-data response: %d", absent.Response.StatusCode())
-	}
-}
-
-func TestCheckedInCalendarMatchesEmbeddedSchedule(t *testing.T) {
-	got, err := os.ReadFile("holidays.ics")
+func TestCheckedInCalendarMatchesGenerator(t *testing.T) {
+	got, err := os.ReadFile("../../holidays.ics")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,24 +85,34 @@ func TestCheckedInCalendarMatchesEmbeddedSchedule(t *testing.T) {
 	if !found || err != nil {
 		t.Fatalf("snapshot has invalid DTSTAMP: %q", stamp)
 	}
-	schedule := make(map[string]Holiday)
-	files, err := holidayFiles.ReadDir("holidays")
+	path := filepath.Join(t.TempDir(), "holidays.ics")
+	if err := generateSnapshot("../../holidays", path, asOf); err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, file := range files {
-		if file.IsDir() {
-			continue
-		}
-		data, err := holidayFiles.ReadFile("holidays/" + file.Name())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := json.Unmarshal(data, &schedule); err != nil {
-			t.Fatal(err)
-		}
+	if string(got) != string(want) {
+		t.Fatal("holidays.ics does not match the schedule; regenerate with go run ./cmd/holiday-ics")
 	}
-	if want := renderHolidayCalendar(schedule, asOf); string(got) != want {
-		t.Fatal("holidays.ics does not match the schedule; regenerate it from /holidays.ics")
+}
+
+func TestGenerateSnapshotWithoutDataKeepsExistingFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "2026.json"), []byte("{\"2026-01-01\":{\"type\":\"假日\",\"note\":\"元旦\"}}"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	output := filepath.Join(dir, "holidays.ics")
+	if err := os.WriteFile(output, []byte("old snapshot"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := generateSnapshot(dir, output, now); err == nil {
+		t.Fatal("expected error for an empty calendar")
+	}
+	data, err := os.ReadFile(output)
+	if err != nil || string(data) != "old snapshot" {
+		t.Fatalf("existing snapshot was changed: %q, %v", data, err)
 	}
 }

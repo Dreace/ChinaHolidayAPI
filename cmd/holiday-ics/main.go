@@ -1,13 +1,20 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
-
-	"github.com/valyala/fasthttp"
 )
+
+type Holiday struct {
+	Type string `json:"type"`
+	Note string `json:"note"`
+}
 
 // The contemporary mainland China holiday schedule uses UTC+8 year boundaries.
 var calendarZone = time.FixedZone("China Standard Time", 8*60*60)
@@ -89,18 +96,46 @@ func renderHolidayCalendar(schedule map[string]Holiday, now time.Time) string {
 	return calendar.String()
 }
 
-func holidayCalendarHandler(ctx *fasthttp.RequestCtx, now time.Time) {
-	if !ctx.IsGet() && !ctx.IsHead() {
-		ctx.Response.Header.Set("Allow", "GET, HEAD")
-		ctx.Error("Method Not Allowed", fasthttp.StatusMethodNotAllowed)
-		return
+func loadSchedule(dataDir string) (map[string]Holiday, error) {
+	files, err := filepath.Glob(filepath.Join(dataDir, "*.json"))
+	if err != nil {
+		return nil, err
 	}
-	calendar := renderHolidayCalendar(holidays, now)
+	if len(files) == 0 {
+		return nil, fmt.Errorf("no holiday JSON files found in %s", dataDir)
+	}
+	schedule := make(map[string]Holiday)
+	for _, path := range files {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		var entries map[string]Holiday
+		if err := json.Unmarshal(data, &entries); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		for date, entry := range entries {
+			schedule[date] = entry
+		}
+	}
+	return schedule, nil
+}
+
+func generateSnapshot(dataDir, outputPath string, now time.Time) error {
+	schedule, err := loadSchedule(dataDir)
+	if err != nil {
+		return err
+	}
+	calendar := renderHolidayCalendar(schedule, now)
 	if calendar == "" {
-		ctx.Error("No published holiday data for this period", fasthttp.StatusNotFound)
-		return
+		return fmt.Errorf("no published holiday data for the three-year window")
 	}
-	ctx.SetContentType("text/calendar; charset=utf-8")
-	ctx.Response.Header.Set("Content-Disposition", "inline; filename=holidays.ics")
-	ctx.SetBodyString(calendar)
+	return os.WriteFile(outputPath, []byte(calendar), 0644)
+}
+
+func main() {
+	if err := generateSnapshot("holidays", "holidays.ics", time.Now()); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 }
