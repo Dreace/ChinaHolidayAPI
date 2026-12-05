@@ -73,7 +73,23 @@
 
 [下载仓库中的 `holidays.ics`](holidays.ics)，可一次性导入日历。生成时按北京时间选取上一年、当年和下一年，只收录已公布的放假安排和补班日。连续且同名、同类型的日期合并为一个全天事件，放假和补班分开显示。普通周末和普通工作日不收录，未收录的年份不推算。
 
-这是一份静态文件，HTTP 服务不提供此文件或订阅接口。更新节假日 JSON 或跨年后，在仓库根目录运行以下命令重新生成并提交 `holidays.ics`：
+### 直接订阅 GitHub 上的日历
+
+复制下面的 **Raw 文件地址**，不要复制 GitHub 的文件预览页（带 `/blob/` 的链接）。此地址在文件合入 `master` 后可用：
+
+```text
+https://raw.githubusercontent.com/Dreace/ChinaHolidayAPI/master/holidays.ics
+```
+
+- **iPhone / iPad**：打开「日历」→「日历」→「添加日历」→「添加订阅日历」，粘贴地址。参见 [Apple 订阅指南](https://support.apple.com/zh-cn/102301)。
+- **macOS**：打开「日历」→「文件」→「新建日历订阅」，粘贴地址。
+- **Google 日历网页版**：在「其他日历」旁点击 `+` →「通过网址添加」，粘贴地址。参见 [Google 日历帮助](https://support.google.com/calendar/answer/37100?hl=zh-Hans)。
+
+订阅会按客户端的刷新周期读取 GitHub 上的文件；下载后导入只是一次性副本。日历由 GitHub 提供，本项目的 HTTP 服务不新增接口。
+
+### 更新静态文件
+
+更新节假日 JSON 或跨年后，在仓库根目录运行以下命令重新生成并提交 `holidays.ics`：
 
 ```bash
 go run ./cmd/holiday-ics
