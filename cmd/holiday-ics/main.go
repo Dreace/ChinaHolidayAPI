@@ -68,8 +68,17 @@ func renderHolidayCalendar(schedule map[string]Holiday, now time.Time) string {
 		writeCalendarLine(&calendar, line)
 	}
 	stamp := now.UTC().Format("20060102T150405Z")
-	for _, day := range dates {
+	for i := 0; i < len(dates); {
+		day := dates[i]
 		entry := schedule[day.Format(time.DateOnly)]
+		// DTEND is exclusive. Extend the event only over adjacent dates
+		// with the same holiday name and type.
+		end := day.AddDate(0, 0, 1)
+		i++
+		for i < len(dates) && dates[i].Equal(end) && schedule[dates[i].Format(time.DateOnly)] == entry {
+			end = end.AddDate(0, 0, 1)
+			i++
+		}
 		start := day.Format("20060102")
 		summary := entry.Note
 		if summary == "" {
@@ -83,7 +92,7 @@ func renderHolidayCalendar(schedule map[string]Holiday, now time.Time) string {
 			"UID:" + start + "@holiday.dreace.top",
 			"DTSTAMP:" + stamp,
 			"DTSTART;VALUE=DATE:" + start,
-			"DTEND;VALUE=DATE:" + day.AddDate(0, 0, 1).Format("20060102"),
+			"DTEND;VALUE=DATE:" + end.Format("20060102"),
 			"SUMMARY:" + calendarText.Replace(summary),
 			"CATEGORIES:" + entry.Type,
 			"TRANSP:TRANSPARENT",

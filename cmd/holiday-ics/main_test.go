@@ -56,6 +56,46 @@ func TestHolidayCalendarRangeAndEvents(t *testing.T) {
 	}
 }
 
+func TestHolidayCalendarMergesOnlyAdjacentMatchingDates(t *testing.T) {
+	now := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
+	schedule := map[string]Holiday{
+		"2026-12-31": {Type: "假日", Note: "元旦"},
+		"2027-01-01": {Type: "假日", Note: "元旦"},
+		"2027-02-05": {Type: "假日", Note: "春节"},
+		"2027-02-06": {Type: "假日", Note: "春节"},
+		"2027-02-07": {Type: "假日", Note: "另一假日"},
+		"2027-02-08": {Type: "假日", Note: "春节"},
+		"2027-02-09": {Type: "补班日", Note: "春节"},
+		"2027-02-10": {Type: "补班日", Note: "春节"},
+		"2027-02-12": {Type: "补班日", Note: "春节"},
+	}
+	body := renderHolidayCalendar(schedule, now)
+	want := []struct{ start, end, category string }{
+		{"20261231", "20270102", "假日"},
+		{"20270205", "20270207", "假日"},
+		{"20270207", "20270208", "假日"},
+		{"20270208", "20270209", "假日"},
+		{"20270209", "20270211", "补班日"},
+		{"20270212", "20270213", "补班日"},
+	}
+	events := strings.Split(body, "BEGIN:VEVENT\r\n")[1:]
+	if len(events) != len(want) {
+		t.Fatalf("got %d events, want %d", len(events), len(want))
+	}
+	for i, event := range events {
+		for _, line := range []string{
+			"UID:" + want[i].start + "@holiday.dreace.top",
+			"DTSTART;VALUE=DATE:" + want[i].start,
+			"DTEND;VALUE=DATE:" + want[i].end,
+			"CATEGORIES:" + want[i].category,
+		} {
+			if !strings.Contains(event, line+"\r\n") {
+				t.Errorf("event %d missing %q", i, line)
+			}
+		}
+	}
+}
+
 func TestCalendarTextEscapingAndFolding(t *testing.T) {
 	label := strings.Repeat("节", 30) + ",;\\\r\n次日"
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
